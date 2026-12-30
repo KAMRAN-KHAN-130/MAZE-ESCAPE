@@ -28,7 +28,7 @@ private:
     int unlockedLevel = 1;
     int selectedLevel = 1;
 
-    float timeLeft = 240.f;
+    float timeLeft = 180.f;
     float respawnTime = 0.f;
 
     bool home = true;
