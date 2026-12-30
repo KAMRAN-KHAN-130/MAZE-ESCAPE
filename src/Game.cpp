@@ -1,24 +1,80 @@
 
 #include "Game.hpp"
 #include <random>
+#include <cstdint>
 #include <cmath>
+#include <vector>
+
 using namespace sf;
 using namespace std;
+
+void createTone(SoundBuffer& buffer, float frequency, float duration)
+{
+    const unsigned int sampleRate = 44100;
+    unsigned int sampleCount = static_cast<unsigned int>(sampleRate * duration);
+
+    vector<int16_t> samples(sampleCount);
+
+    for (unsigned int i = 0; i < sampleCount; i++)
+    {
+        float time = static_cast<float>(i) / sampleRate;
+        float fade = 1.f - (static_cast<float>(i) / sampleCount);
+        float value = sin(2.f * 3.14159f * frequency * time);
+
+        samples[i] = static_cast<int16_t>(value * fade * 12000);
+    }
+
+    vector<SoundChannel> channels = { SoundChannel::Mono };
+
+    if (!buffer.loadFromSamples(
+    samples.data(),
+    samples.size(),
+    1,
+    sampleRate,
+    channels
+    ))
+  {
+      return;
+  }
+
+}
+
+void Game::createSoundEffects()
+{
+    createTone(keyBuffer, 900.f, 0.15f);
+    createTone(wallBuffer, 150.f, 0.20f);
+    createTone(clickBuffer, 500.f, 0.08f);
+    createTone(winBuffer, 700.f, 0.50f);
+    createTone(gameOverBuffer, 180.f, 0.60f);
+
+    keySound.setVolume(70.f);
+    wallSound.setVolume(100.f);
+    clickSound.setVolume(50.f);
+    winSound.setVolume(70.f);
+    gameOverSound.setVolume(70.f);
+}
 
 Game::Game(RenderWindow& gameWindow)
     : window(gameWindow), player(7.f)
 {
-    if (!font.openFromFile("C:/Windows/Fonts/arial.ttf"))
-    {
-        return;
-    }
     player.setFillColor(Color::Red);
+
+    font.openFromFile("C:/Windows/Fonts/arial.ttf");
+
     hud.setCharacterSize(20);
     hud.setFillColor(Color::White);
+
     menu.setCharacterSize(32);
     menu.setFillColor(Color::White);
-    exitDoor.setSize({28.f, 28.f});
-    clock.restart();
+
+    createSoundEffects();
+if (backgroundMusic.openFromFile("sounds/background.ogg"))
+{
+    backgroundMusic.setLooping(true);
+    backgroundMusic.setVolume(50.f);
+    backgroundMusic.setPitch(0.5f);
+    backgroundMusic.play();
+}
 }
 
 void Game::createMaze()
@@ -108,22 +164,31 @@ void Game::createMaze()
     }
 }
 
-
 void Game::createKeys()
 {
     keys.clear();
+    keyHandles.clear();
 
     CircleShape key(8.f);
-    key.setFillColor(Color::Yellow);
+    key.setFillColor(Color(255, 190, 0));
+
+    RectangleShape handle({16.f, 4.f});
+    handle.setFillColor(Color(255, 190, 0));
 
     key.setPosition({712.f, 142.f});
+    handle.setPosition({724.f, 150.f});
     keys.push_back(key);
+    keyHandles.push_back(handle);
 
     key.setPosition({72.f, 382.f});
+    handle.setPosition({84.f, 390.f});
     keys.push_back(key);
+    keyHandles.push_back(handle);
 
     key.setPosition({72.f, 542.f});
+    handle.setPosition({84.f, 550.f});
     keys.push_back(key);
+    keyHandles.push_back(handle);
 }
 
 void Game::startLevel()
@@ -142,9 +207,17 @@ void Game::startLevel()
     levelComplete = false;
 
     player.setPosition({73.f, 143.f});
-    exitDoor.setSize({28.f, 28.f});
-    exitDoor.setPosition({706.f, 536.f});
+    exitDoor.setSize({32.f, 36.f});
+    exitDoor.setPosition({704.f, 532.f});
     exitDoor.setFillColor(Color(160, 70, 220));
+
+    doorInside.setSize({24.f, 28.f});
+    doorInside.setPosition({708.f, 536.f});
+    doorInside.setFillColor(Color(70, 35, 100));
+
+    doorHandle.setRadius(3.f);
+    doorHandle.setPosition({726.f, 548.f});
+    doorHandle.setFillColor(Color::Yellow);
 
     createMaze();
     createKeys();
@@ -169,6 +242,7 @@ void Game::run()
         {
             break;
         }
+
         update(dt);
         draw();
     }
@@ -177,6 +251,7 @@ void Game::run()
 void Game::handleEvents()
 {
     using Key = Keyboard::Key;
+
     while (auto event = window.pollEvent())
     {
         if (event->is<Event::Closed>())
@@ -186,9 +261,11 @@ void Game::handleEvents()
         }
 
         auto key = event->getIf<Event::KeyPressed>();
+
         if (key != nullptr)
         {
             Key k = key->code;
+
             if (home)
             {
                 if (instructions)
@@ -203,7 +280,9 @@ void Game::handleEvents()
                     selectedLevel = 1;
                 }
                 else if (k == Key::I)
+                {
                     instructions = true;
+                }
             }
 
             else if (levelSelect)
@@ -270,6 +349,7 @@ void Game::handleEvents()
         }
 
         auto mouse = event->getIf<Event::MouseButtonPressed>();
+
         if (mouse != nullptr &&
             mouse->button == Mouse::Button::Left)
         {
@@ -279,21 +359,30 @@ void Game::handleEvents()
             if (home && instructions)
             {
                 instructions = false;
+                clickSound.play();
             }
             else if (home)
             {
                 if (x >= 300 && x <= 500 &&
                     y >= 280 && y <= 350)
                 {
+                    clickSound.play();
                     home = false;
                     levelSelect = true;
                     selectedLevel = 1;
                 }
-                
+
                 else if (x >= 300 && x <= 500 &&
                          y >= 380 && y <= 450)
                 {
+                    clickSound.play();
                     instructions = true;
+                }
+                else if (x >= 300 && x <= 500 &&
+                         y >= 480 && y <= 540)
+                {
+                    clickSound.play();
+                    musicOn = !musicOn;
                 }
             }
             else if (levelSelect)
@@ -306,6 +395,7 @@ void Game::handleEvents()
                         y >= 300 && y <= 380 &&
                         i <= unlockedLevel)
                     {
+                        clickSound.play();
                         selectedLevel = i;
                         level = i;
                         startLevel();
@@ -319,6 +409,15 @@ void Game::handleEvents()
 
 void Game::update(float dt)
 {
+    if (!musicOn || (!home && !instructions && !levelSelect &&
+    !paused && !gameOver && !levelComplete))
+{
+    backgroundMusic.pause();
+}
+else if (backgroundMusic.getStatus() != SoundSource::Status::Playing)
+{
+    backgroundMusic.play();
+}
     if (home || instructions || levelSelect ||
         paused || gameOver || levelComplete)
     {
@@ -326,16 +425,19 @@ void Game::update(float dt)
     }
 
     timeLeft = timeLeft - dt;
+
     if (timeLeft <= 0)
     {
         timeLeft = 0;
         gameOver = true;
+        gameOverSound.play();
         return;
     }
 
     if (playerHidden)
     {
         respawnTime = respawnTime - dt;
+
         if (respawnTime <= 0)
         {
             respawnPlayer();
@@ -346,14 +448,15 @@ void Game::update(float dt)
     float speed = 180;
     float moveX = 0;
     float moveY = 0;
-   if (Keyboard::isKeyPressed(Keyboard::Key::Up))
-{
-    moveY = -speed * dt;
-}
 
-  if (Keyboard::isKeyPressed(Keyboard::Key::Down))
+    if (Keyboard::isKeyPressed(Keyboard::Key::Up))
     {
-       moveY = speed * dt;
+        moveY = -speed * dt;
+    }
+
+    if (Keyboard::isKeyPressed(Keyboard::Key::Down))
+    {
+        moveY = speed * dt;
     }
 
     if (Keyboard::isKeyPressed(Keyboard::Key::Left))
@@ -385,10 +488,13 @@ void Game::update(float dt)
             player.setPosition(oldPosition);
             hearts--;
 
+            wallSound.play();
+
             if (hearts <= 0)
             {
                 hearts = 0;
                 gameOver = true;
+                gameOverSound.play();
             }
             else
             {
@@ -401,13 +507,14 @@ void Game::update(float dt)
 
     for (int i = 0; i < keys.size(); i++)
     {
-        auto playerBounds = player.getGlobalBounds();
-        auto keyBounds = keys[i].getGlobalBounds();
-
-        if (playerBounds.findIntersection(keyBounds))
+        if (player.getGlobalBounds().findIntersection(keys[i].getGlobalBounds()) ||
+            player.getGlobalBounds().findIntersection(keyHandles[i].getGlobalBounds()))
         {
             keys.erase(keys.begin() + i);
+            keyHandles.erase(keyHandles.begin() + i);
             collectedKeys++;
+
+            keySound.play();
             break;
         }
     }
@@ -424,6 +531,8 @@ void Game::update(float dt)
         playerBounds.findIntersection(exitBounds))
     {
         levelComplete = true;
+        winSound.play();
+
         if (level == unlockedLevel && unlockedLevel < 5)
         {
             unlockedLevel++;
@@ -476,6 +585,22 @@ void Game::draw()
             menu.setString("Instructions");
             menu.setPosition({325.f, 398.f});
             window.draw(menu);
+
+            button.setSize({200.f, 60.f});
+            button.setFillColor(Color(120, 80, 150));
+            button.setPosition({300.f, 480.f});
+            window.draw(button);
+
+            menu.setCharacterSize(22);
+            menu.setString("Music: ON");
+
+           if (backgroundMusic.getStatus() == SoundSource::Status::Paused)
+            {
+                menu.setString("Music: OFF");
+            }
+
+            menu.setPosition({345.f, 495.f});
+            window.draw(menu);
         }
     }
 
@@ -484,6 +609,7 @@ void Game::draw()
         menu.setString("Select Level");
         menu.setPosition({310.f, 180.f});
         window.draw(menu);
+
         float x = 120.f;
 
         for (int i = 1; i <= 5; i++)
@@ -508,6 +634,7 @@ void Game::draw()
             menu.setString(to_string(i));
             menu.setPosition({x + 30.f, 318.f});
             window.draw(menu);
+
             x = x + 120.f;
         }
     }
@@ -517,6 +644,7 @@ void Game::draw()
         menu.setString("PAUSED");
         menu.setPosition({320.f, 130.f});
         window.draw(menu);
+
         menu.setCharacterSize(28);
         menu.setString(
             "P - Resume\n\n"
@@ -536,10 +664,14 @@ void Game::draw()
 
         for (int i = 0; i < keys.size(); i++)
         {
+            window.draw(keyHandles[i]);
             window.draw(keys[i]);
         }
 
         window.draw(exitDoor);
+        window.draw(doorInside);
+        window.draw(doorHandle);
+
         hud.setCharacterSize(16);
         hud.setFillColor(Color::White);
         hud.setString("EXIT");
@@ -553,6 +685,7 @@ void Game::draw()
         else
         {
             int blink = (0.9f - respawnTime) / 0.15f;
+
             if (blink % 2 == 0)
             {
                 window.draw(player);
@@ -562,6 +695,7 @@ void Game::draw()
         int seconds = timeLeft;
         int minutes = seconds / 60;
         int remainingSeconds = seconds % 60;
+
         string timeText = to_string(minutes) + ":";
 
         if (remainingSeconds < 10)
@@ -570,6 +704,7 @@ void Game::draw()
         }
 
         timeText = timeText + to_string(remainingSeconds);
+
         hud.setCharacterSize(20);
         hud.setString(
             "Level: " + to_string(level) +
@@ -631,6 +766,7 @@ void Game::draw()
                 }
 
                 window.draw(menu);
+
                 menu.setCharacterSize(24);
                 menu.setFillColor(Color::White);
 
