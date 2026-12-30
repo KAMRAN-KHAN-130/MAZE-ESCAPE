@@ -130,7 +130,7 @@ void Game::startLevel()
 {
     hearts = 3;
     collectedKeys = 0;
-    timeLeft = 240.f;
+    timeLeft = 180.f;
     respawnTime = 0.f;
 
     playerHidden = false;
